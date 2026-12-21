@@ -31,8 +31,9 @@ const getViewport = (doc, viewport) => {
 
 export class FixedLayout extends HTMLElement {
     static observedAttributes = ['zoom']
-    #root = this.attachShadow({ mode: 'closed' })
+    #root = this.attachShadow({ mode: 'open' })
     #observer = new ResizeObserver(() => this.#render())
+    #contents = new WeakMap()
     #spreads
     #index = -1
     defaultViewport
@@ -91,6 +92,22 @@ export class FixedLayout extends HTMLElement {
         return new Promise(resolve => {
             iframe.addEventListener('load', () => {
                 const doc = iframe.contentDocument
+                // ask for the overlayer first, so `load` listeners find it
+                // in `getContents()`
+                this.dispatchEvent(new CustomEvent('create-overlayer', {
+                    detail: {
+                        doc, index,
+                        attach: overlayer => {
+                            this.#contents.set(iframe, { doc, index, overlayer })
+                            // the overlayer is drawn at the page's own size
+                            // and scaled by its `viewBox` in `#render()`,
+                            // not by a transform
+                            element.style.position = 'relative'
+                            element.append(overlayer.element)
+                            overlayer.redraw()
+                        },
+                    },
+                }))
                 this.dispatchEvent(new CustomEvent('load', { detail: { doc, index } }))
                 const { width, height } = getViewport(doc, this.defaultViewport)
                 resolve({
@@ -144,6 +161,12 @@ export class FixedLayout extends HTMLElement {
                 transformOrigin: 'top left',
                 display: blank ? 'none' : 'block',
             })
+            const overlayer = this.#contents.get(iframe)?.overlayer
+            if (overlayer) {
+                overlayer.element.setAttribute('viewBox',
+                    `0 0 ${width * iframeScale} ${height * iframeScale}`)
+                overlayer.redraw()
+            }
             Object.assign(element.style, {
                 width: `${(width ?? blankWidth) * scale}px`,
                 height: `${(height ?? blankHeight) * scale}px`,
@@ -264,6 +287,10 @@ export class FixedLayout extends HTMLElement {
     }
     async goToSpread(index, side, reason) {
         if (index < 0 || index > this.#spreads.length - 1) return
+        // a spread is always entered on its first page, so that it reports
+        // the same location however it is reached; a centered page keeps
+        // `center`, which is the only side that shows it
+        if (side !== 'center') side = this.rtl ? 'right' : 'left'
         if (index === this.#index) {
             this.#render(side)
             return
@@ -306,10 +333,10 @@ export class FixedLayout extends HTMLElement {
         if (!s) return this.goToSpread(this.#index - 1, this.rtl ? 'left' : 'right', 'page')
     }
     getContents() {
-        return Array.from(this.#root.querySelectorAll('iframe'), frame => ({
-            doc: frame.contentDocument,
-            // TODO: index, overlayer
-        }))
+        return Array.from(this.#root.querySelectorAll('iframe'), frame => {
+            const content = this.#contents.get(frame)
+            return content?.doc === frame.contentDocument ? content : null
+        }).filter(content => content)
     }
     destroy() {
         this.#observer.unobserve(this)

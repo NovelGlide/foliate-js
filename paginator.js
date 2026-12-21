@@ -426,8 +426,9 @@ export class Paginator extends HTMLElement {
         'flow', 'gap', 'margin',
         'max-inline-size', 'max-block-size', 'max-column-count',
     ]
-    #root = this.attachShadow({ mode: 'closed' })
+    #root = this.attachShadow({ mode: 'open' })
     #observer = new ResizeObserver(() => this.render())
+    #renderPending = false
     #top
     #background
     #container
@@ -753,6 +754,12 @@ export class Paginator extends HTMLElement {
     }
     render() {
         if (!this.#view) return
+        // a view still loading has no body yet; lay it out once it has loaded
+        if (!this.#view.document?.body) {
+            this.#renderPending = true
+            return
+        }
+        this.#renderPending = false
         this.#view.render(this.#beforeRender({
             vertical: this.#vertical,
             rtl: this.#rtl,
@@ -996,6 +1003,8 @@ export class Paginator extends HTMLElement {
         }
         await this.scrollToAnchor((typeof anchor === 'function'
             ? anchor(this.#view.document) : anchor) ?? 0, select)
+        // a `render()` skipped while the view was loading is replayed now
+        if (this.#renderPending) this.render()
         if (hasFocus) this.focusView()
     }
     #canGoToIndex(index) {
@@ -1109,11 +1118,16 @@ export class Paginator extends HTMLElement {
         } else $style.textContent = styles
 
         // NOTE: needs `requestAnimationFrame` in Chromium
-        requestAnimationFrame(() =>
-            this.#background.style.background = getBackground(this.#view.document))
+        // the view may be destroyed before either callback runs
+        requestAnimationFrame(() => {
+            const doc = this.#view?.document
+            if (doc) this.#background.style.background = getBackground(doc)
+        })
 
         // needed because the resize observer doesn't work in Firefox
-        this.#view?.document?.fonts?.ready?.then(() => this.#view.expand())
+        this.#view?.document?.fonts?.ready?.then(() => {
+            if (this.#view?.document) this.#view.expand()
+        })
     }
     focusView() {
         this.#view.document.defaultView.focus()
