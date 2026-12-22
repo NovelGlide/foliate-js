@@ -689,13 +689,14 @@ export class Paginator extends HTMLElement {
         this.#background.style.background = background
 
         // a centered file, or one with no spread, is one column wide and
-        // centered whatever count was asked for; the count it would have had
-        // is kept for whoever asks whether a spread fits
+        // centered whatever count was asked for; the size the page would have
+        // had is kept for whoever asks whether a spread fits
         const section = this.sections?.[this.#index]
         const isAlone = !vertical
             && (section?.pageSpread === 'center' || section?.spread === 'none')
         this.#top.style.removeProperty('--_max-column-count-spread')
-        this.uncappedColumnCount = this.#getColumnCount(vertical)
+        const uncapped = this.#container.getBoundingClientRect()
+        this.uncappedSize = vertical ? uncapped.height : uncapped.width
         if (isAlone) this.#top.style.setProperty('--_max-column-count-spread', '1')
 
         const { width, height } = this.#container.getBoundingClientRect()
@@ -768,13 +769,6 @@ export class Paginator extends HTMLElement {
         this.#footer.replaceChildren(...feet)
 
         return { height, width, margin, gap, columnWidth, blankFirstColumn }
-    }
-    #getColumnCount(vertical) {
-        const { width, height } = this.#container.getBoundingClientRect()
-        const style = getComputedStyle(this.#top)
-        const maxInlineSize = parseFloat(style.getPropertyValue('--_max-inline-size'))
-        const maxColumnCount = parseInt(style.getPropertyValue('--_max-column-count-spread'))
-        return Math.min(maxColumnCount, Math.ceil((vertical ? height : width) / maxInlineSize))
     }
     render() {
         if (!this.#view) return
