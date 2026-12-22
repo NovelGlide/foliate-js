@@ -306,7 +306,7 @@ class View {
         this.setImageSize()
         this.expand()
     }
-    columnize({ width, height, gap, columnWidth }) {
+    columnize({ width, height, gap, columnWidth, blankFirstColumn }) {
         const vertical = this.#vertical
         this.#size = vertical ? height : width
 
@@ -334,6 +334,9 @@ class View {
             'max-height': 'none',
             'max-width': 'none',
             'margin': '0',
+            // a file that opens on the far side of a spread leaves the near
+            // column blank; the body's own box is moved, no node is added
+            ...(blankFirstColumn ? { 'margin-top': `${height}px` } : {}),
         })
         this.setImageSize()
         this.expand()
@@ -685,6 +688,16 @@ export class Paginator extends HTMLElement {
         // this is needed because the iframe does not fill the whole element
         this.#background.style.background = background
 
+        // a centered file, or one with no spread, is one column wide and
+        // centered whatever count was asked for; the count it would have had
+        // is kept for whoever asks whether a spread fits
+        const section = this.sections?.[this.#index]
+        const isAlone = !vertical
+            && (section?.pageSpread === 'center' || section?.spread === 'none')
+        this.#top.style.removeProperty('--_max-column-count-spread')
+        this.uncappedColumnCount = this.#getColumnCount(vertical)
+        if (isAlone) this.#top.style.setProperty('--_max-column-count-spread', '1')
+
         const { width, height } = this.#container.getBoundingClientRect()
         const size = vertical ? height : width
 
@@ -732,6 +745,10 @@ export class Paginator extends HTMLElement {
         const divisor = Math.min(maxColumnCount, Math.ceil(size / maxInlineSize))
         const columnWidth = (size / divisor) - gap
         this.setAttribute('dir', rtl ? 'rtl' : 'ltr')
+        this.columnCount = divisor
+        const farSide = this.bookDir === 'rtl' ? 'left' : 'right'
+        const blankFirstColumn = !vertical && divisor === 2
+            && section?.pageSpread === farSide
 
         const marginalDivisor = vertical
             ? Math.min(2, Math.ceil(width / maxInlineSize))
@@ -750,7 +767,14 @@ export class Paginator extends HTMLElement {
         this.#header.replaceChildren(...heads)
         this.#footer.replaceChildren(...feet)
 
-        return { height, width, margin, gap, columnWidth }
+        return { height, width, margin, gap, columnWidth, blankFirstColumn }
+    }
+    #getColumnCount(vertical) {
+        const { width, height } = this.#container.getBoundingClientRect()
+        const style = getComputedStyle(this.#top)
+        const maxInlineSize = parseFloat(style.getPropertyValue('--_max-inline-size'))
+        const maxColumnCount = parseInt(style.getPropertyValue('--_max-column-count-spread'))
+        return Math.min(maxColumnCount, Math.ceil((vertical ? height : width) / maxInlineSize))
     }
     render() {
         if (!this.#view) return
@@ -1071,8 +1095,12 @@ export class Paginator extends HTMLElement {
         this.#locked = true
         const prev = dir === -1
         const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goTo({
-            index: this.#adjacentIndex(dir),
+        const index = this.#adjacentIndex(dir)
+        // a file laid out another way is not this element's to show
+        const isOtherLayout = this.sections[index]?.layout
+            && this.sections[index].layout !== this.sections[this.#index]?.layout
+        if (shouldGo && !isOtherLayout) await this.#goTo({
+            index,
             anchor: prev ? () => 1 : () => 0,
         })
         if (shouldGo || !this.hasAttribute('animated')) await wait(100)

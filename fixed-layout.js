@@ -29,6 +29,50 @@ const getViewport = (doc, viewport) => {
     return { width: 1000, height: 2000 }
 }
 
+// The spreads of a book's fixed-layout pages, in reading order. A reflowed
+// page is in none and ends the spread before it; a centered page, or one
+// with no spread, is a spread of its own.
+export const getSpreads = (sections, { rtl, spread }) => {
+    const ltr = !rtl
+    return sections.reduce((arr, section, i) => {
+        const last = arr[arr.length - 1]
+        const isUsed = last.left || last.right || last.center
+        const newSpread = () => {
+            const spread = {}
+            arr.push(spread)
+            return spread
+        }
+        if (section.layout === 'reflowable') {
+            if (isUsed) newSpread()
+            return arr
+        }
+        const { pageSpread } = section
+        if (pageSpread === 'center' || spread === 'none' || section.spread === 'none') {
+            const spread = isUsed ? newSpread() : last
+            spread.center = section
+        }
+        else if (pageSpread === 'left') {
+            const spread = last.center || last.left || ltr && i ? newSpread() : last
+            spread.left = section
+        }
+        else if (pageSpread === 'right') {
+            const spread = last.center || last.right || rtl && i ? newSpread() : last
+            spread.right = section
+        }
+        else if (ltr) {
+            if (last.center || last.right) newSpread().left = section
+            else if (last.left || !i) last.right = section
+            else last.left = section
+        }
+        else {
+            if (last.center || last.left) newSpread().right = section
+            else if (last.right || !i) last.left = section
+            else last.right = section
+        }
+        return arr
+    }, [{}]).filter(spread => spread.left || spread.right || spread.center)
+}
+
 export class FixedLayout extends HTMLElement {
     static observedAttributes = ['zoom']
     #root = this.attachShadow({ mode: 'open' })
@@ -228,43 +272,9 @@ export class FixedLayout extends HTMLElement {
         this.defaultViewport = rendition?.viewport
 
         const rtl = book.dir === 'rtl'
-        const ltr = !rtl
         this.rtl = rtl
 
-        if (rendition?.spread === 'none')
-            this.#spreads = book.sections.map(section => ({ center: section }))
-        else this.#spreads = book.sections.reduce((arr, section, i) => {
-            const last = arr[arr.length - 1]
-            const { pageSpread } = section
-            const newSpread = () => {
-                const spread = {}
-                arr.push(spread)
-                return spread
-            }
-            if (pageSpread === 'center') {
-                const spread = last.left || last.right ? newSpread() : last
-                spread.center = section
-            }
-            else if (pageSpread === 'left') {
-                const spread = last.center || last.left || ltr && i ? newSpread() : last
-                spread.left = section
-            }
-            else if (pageSpread === 'right') {
-                const spread = last.center || last.right || rtl && i ? newSpread() : last
-                spread.right = section
-            }
-            else if (ltr) {
-                if (last.center || last.right) newSpread().left = section
-                else if (last.left || !i) last.right = section
-                else last.left = section
-            }
-            else {
-                if (last.center || last.left) newSpread().right = section
-                else if (last.right || !i) last.left = section
-                else last.right = section
-            }
-            return arr
-        }, [{}])
+        this.#spreads = getSpreads(book.sections, { rtl, spread: rendition?.spread })
     }
     get index() {
         const spread = this.#spreads[this.#index]
