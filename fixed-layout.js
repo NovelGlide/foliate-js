@@ -1,3 +1,5 @@
+import { getSpreads } from './spreads.js'
+
 const parseViewport = str => str
     ?.split(/[,;\s]/) // NOTE: technically, only the comma is valid
     ?.filter(x => x)
@@ -228,43 +230,9 @@ export class FixedLayout extends HTMLElement {
         this.defaultViewport = rendition?.viewport
 
         const rtl = book.dir === 'rtl'
-        const ltr = !rtl
         this.rtl = rtl
 
-        if (rendition?.spread === 'none')
-            this.#spreads = book.sections.map(section => ({ center: section }))
-        else this.#spreads = book.sections.reduce((arr, section, i) => {
-            const last = arr[arr.length - 1]
-            const { pageSpread } = section
-            const newSpread = () => {
-                const spread = {}
-                arr.push(spread)
-                return spread
-            }
-            if (pageSpread === 'center') {
-                const spread = last.left || last.right ? newSpread() : last
-                spread.center = section
-            }
-            else if (pageSpread === 'left') {
-                const spread = last.center || last.left || ltr && i ? newSpread() : last
-                spread.left = section
-            }
-            else if (pageSpread === 'right') {
-                const spread = last.center || last.right || rtl && i ? newSpread() : last
-                spread.right = section
-            }
-            else if (ltr) {
-                if (last.center || last.right) newSpread().left = section
-                else if (last.left || !i) last.right = section
-                else last.left = section
-            }
-            else {
-                if (last.center || last.left) newSpread().right = section
-                else if (last.right || !i) last.left = section
-                else last.right = section
-            }
-            return arr
-        }, [{}])
+        this.#spreads = getSpreads(book.sections, { rtl, spread: rendition?.spread })
     }
     get index() {
         const spread = this.#spreads[this.#index]

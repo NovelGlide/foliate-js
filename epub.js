@@ -921,6 +921,18 @@ const getPageSpread = properties => {
     }
 }
 
+const getLayout = properties => {
+    for (const p of properties) {
+        if (p === 'rendition:layout-pre-paginated') return 'pre-paginated'
+        if (p === 'rendition:layout-reflowable') return 'reflowable'
+    }
+}
+
+const getSpread = properties => {
+    for (const p of properties)
+        if (p.startsWith('rendition:spread-')) return p.slice(17)
+}
+
 const getDisplayOptions = doc => {
     if (!doc) return null
     return {
@@ -992,6 +1004,8 @@ ${doc.querySelector('parsererror').innerText}`)
                 cfi: this.resources.cfis[index],
                 linear,
                 pageSpread: getPageSpread(properties),
+                layout: getLayout(properties),
+                spread: getSpread(properties),
                 resolveHref: href => resolveURL(href, item.href),
                 mediaOverlay: item.mediaOverlay
                     ? this.resources.getItemByID(item.mediaOverlay) : null,
@@ -1026,12 +1040,17 @@ ${doc.querySelector('parsererror').innerText}`)
         const displayOptions = getDisplayOptions(
             await this.#loadXML('META-INF/com.apple.ibooks.display-options.xml')
             ?? await this.#loadXML('META-INF/com.kobobooks.display-options.xml'))
-        if (displayOptions) {
-            if (displayOptions.fixedLayout === 'true')
-                this.rendition.layout ??= 'pre-paginated'
-            if (displayOptions.openToSpread === 'false') this.sections
-                .find(section => section.linear !== 'no').pageSpread ??=
-                    this.dir === 'rtl' ? 'left' : 'right'
+        if (displayOptions?.fixedLayout === 'true')
+            this.rendition.layout ??= 'pre-paginated'
+        // each file is laid out as its itemref says, else as the book does
+        for (const section of this.sections) section.layout ??=
+            this.rendition.layout === 'pre-paginated' ? 'pre-paginated' : 'reflowable'
+        // not in the EPUB standard: only for a book that opens on a page
+        const first = this.sections.find(section => section.linear !== 'no')
+        if (displayOptions?.openToSpread === 'false'
+        && first?.layout === 'pre-paginated' && !first.pageSpread) {
+            first.pageSpread = this.dir === 'rtl' ? 'left' : 'right'
+            first.pageSpreadFromDisplayOptions = true
         }
         return this
     }
