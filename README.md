@@ -181,6 +181,7 @@ The layout can be configured by setting the following attributes:
 - `animated`: a [boolean attribute](https://developer.mozilla.org/en-US/docs/Glossary/Boolean/HTML). If present, adds a sliding transition effect.
 - `flow`: either `paginated` or `scrolled`.
 - `no-swipe`: a boolean attribute. If present, touches don't scroll or turn the page, for a host that turns the pages itself. Has no effect in scrolled mode.
+- `no-selection-turn`: a boolean attribute. If present, a selection dragged past the end or the start of the page with a pointer doesn't turn it.
 - `margin`: a CSS `<length>`. The unit must be `px`. The height of the header and footer.
 - `gap`: a CSS `<percentage>`. The size of the space between columns, relative to page size.
 - `max-inline-size`: a CSS `<length>`. The unit must be `px`. The maximum inline size of the text (column width in paginated mode).
