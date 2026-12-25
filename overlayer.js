@@ -108,7 +108,7 @@ export class Overlayer {
                 const n = Math.round(height / block / 1.5)
                 const inline = height / n
                 const ls = Array.from({ length: n },
-                    (_, i) => `l${i % 2 ? -block : block} ${inline}`).join('')
+                    (_, i) => `l${i % 2 ? block : -block} ${inline}`).join('')
                 el.setAttribute('d', `M${right} ${top}${ls}`)
                 g.append(el)
             }
