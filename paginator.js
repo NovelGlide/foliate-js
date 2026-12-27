@@ -1,5 +1,3 @@
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-
 const debounce = (f, wait, immediate) => {
     let timeout
     return (...args) => {
@@ -1098,7 +1096,6 @@ export class Paginator extends HTMLElement {
             index,
             anchor: prev ? () => 1 : () => 0,
         })
-        if (shouldGo || !this.hasAttribute('animated')) await wait(100)
         this.#locked = false
     }
     prev(distance) {
