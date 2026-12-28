@@ -52,7 +52,9 @@ const extractFootnote = (doc, anchor) => {
 
 export class FootnoteHandler extends EventTarget {
     detectFootnotes = true
-    #showFragment(book, { index, anchor }, href) {
+    async #showFragment(book, { index, anchor }, href) {
+        // the index is -1 for a file outside the spine: nothing would load
+        if (!book.sections[index]) throw new Error('Footnote is not in the spine')
         const view = document.createElement('foliate-view')
         return new Promise((resolve, reject) => {
             view.addEventListener('load', e => {
